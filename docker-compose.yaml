@@ -1,0 +1,146 @@
+# Nombre del proyecto o stack de Docker Compose.
+# Docker usará este nombre como prefijo para redes, volúmenes y recursos internos.
+name: laboratorio-docker
+
+# Aquí se definen los servicios/contenedores que formarán parte de la aplicación.
+services:
+
+  # Servicio de base de datos PostgreSQL.
+  db:
+    # Imagen oficial de PostgreSQL versión 18 basada en Alpine.
+    # Alpine es una versión liviana de Linux.
+    image: postgres:18-alpine
+
+    # Nombre fijo del contenedor de base de datos.
+    container_name: laboratorio-db
+
+    # Carga variables de ambiente desde el archivo backend/.env.
+    # PostgreSQL usará POSTGRES_USER, POSTGRES_PASSWORD y POSTGRES_DB.
+    env_file:
+      - ./backend/.env
+
+    # Volumen persistente para guardar los datos de PostgreSQL.
+    # Se monta en /var/lib/postgresql porque postgres:18 usa esta ruta recomendada.
+    volumes:
+      - postgres_data:/var/lib/postgresql
+
+    # Healthcheck para verificar si la base de datos está lista.
+    healthcheck:
+      # pg_isready revisa si PostgreSQL acepta conexiones.
+      test: ["CMD-SHELL", "pg_isready -U postgres -d usuarios_db"]
+
+      # Ejecuta la verificación cada 10 segundos.
+      interval: 10s
+
+      # Tiempo máximo de espera por cada intento.
+      timeout: 5s
+
+      # Número de intentos antes de marcar el contenedor como unhealthy.
+      retries: 5
+
+      # Tiempo inicial de gracia antes de empezar a evaluar el estado.
+      start_period: 10s
+
+    # Conecta este servicio a la red interna del proyecto.
+    networks:
+      - laboratorio-network
+
+
+  # Servicio backend desarrollado en NestJS.
+  backend:
+    # Indica que la imagen del backend se construirá desde ./backend.
+    build:
+      # Carpeta donde está el Dockerfile del backend.
+      context: ./backend
+
+      # Nombre del archivo Dockerfile a utilizar.
+      dockerfile: Dockerfile
+
+    # Nombre de la imagen que se generará para el backend.
+    image: laboratorio-backend
+
+    # Nombre fijo del contenedor backend.
+    container_name: laboratorio-backend
+
+    # Carga las variables de ambiente desde backend/.env.
+    # NestJS usará PORT, DB_HOST, DB_PORT, POSTGRES_USER, POSTGRES_PASSWORD y POSTGRES_DB.
+    env_file:
+      - ./backend/.env
+
+    # Define que el backend depende de la base de datos.
+    depends_on:
+      db:
+        # El backend solo iniciará cuando db esté en estado healthy.
+        condition: service_healthy
+
+    # Healthcheck para verificar que el backend está respondiendo.
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "require('http').get('http://127.0.0.1:3000/', (res) => process.exit(res.statusCode === 200 ? 0 : 1)).on('error', () => process.exit(1));"
+        ]
+
+      # Ejecuta la verificación cada 10 segundos.
+      interval: 10s
+
+      # Tiempo máximo de espera por cada intento.
+      timeout: 5s
+
+      # Número de intentos antes de marcar el backend como unhealthy.
+      retries: 5
+
+      # Tiempo de gracia para que NestJS termine de iniciar.
+      start_period: 15s
+
+    # Conecta el backend a la misma red interna.
+    networks:
+      - laboratorio-network
+
+
+  # Servicio frontend desarrollado en React + Vite y servido con nginx.
+  frontend:
+    # Indica que la imagen del frontend se construirá desde ./frontend.
+    build:
+      # Carpeta donde está el Dockerfile del frontend.
+      context: ./frontend
+
+      # Nombre del archivo Dockerfile a utilizar.
+      dockerfile: Dockerfile
+
+    # Nombre de la imagen que se generará para el frontend.
+    image: laboratorio-frontend
+
+    # Nombre fijo del contenedor frontend.
+    container_name: laboratorio-frontend
+
+    # Mapeo de puertos.
+    # El puerto 8080 del computador apunta al puerto 80 del contenedor nginx.
+    ports:
+      - "8080:80"
+
+    # Define que el frontend depende del backend.
+    depends_on:
+      backend:
+        # El frontend solo iniciará cuando backend esté en estado healthy.
+        condition: service_healthy
+
+    # Conecta el frontend a la red interna.
+    networks:
+      - laboratorio-network
+
+
+# Definición de volúmenes persistentes.
+volumes:
+  # Volumen administrado por Docker para almacenar los datos de PostgreSQL.
+  postgres_data:
+
+
+# Definición de redes.
+networks:
+  # Red interna para que frontend, backend y db se comuniquen por nombre de servicio.
+  laboratorio-network:
+    # Tipo de red bridge, usada normalmente en Docker Compose.
+    driver: bridge

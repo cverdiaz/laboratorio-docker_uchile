@@ -1,0 +1,24 @@
+# Dependencias Node
+node_modules/
+
+# Carpetas compiladas
+dist/
+coverage/
+
+# Variables de entorno
+.env
+
+# Logs
+npm-debug.log
+
+# Archivos Docker opcionales
+*.tar
+
+# VS Code
+.vscode/
+
+# Mac/Linux
+.DS_Store
+
+# Git internos
+.git/
